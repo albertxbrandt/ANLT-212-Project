@@ -1,5 +1,5 @@
 /**
- * PantryPal shell: switch between the five household screens.
+ * PantryPal shell: sticky brand bar and labeled navigation for the five screens.
  * Places are loaded once here and passed into Inventory, Places, and Goods.
  */
 
@@ -14,11 +14,11 @@ import Trends from "./views/Trends.jsx"
 import "./App.css"
 
 const VIEWS = [
-  ["home", "Home"],
-  ["inventory", "Inventory"],
-  ["places", "Places"],
-  ["goods", "Goods"],
-  ["trends", "Trends"],
+  ["home", "Home", "Overview"],
+  ["inventory", "Inventory", "What's stocked"],
+  ["places", "Places", "Where food lives"],
+  ["goods", "Goods", "Product catalog"],
+  ["trends", "Trends", "Use and waste"],
 ]
 
 export default function App() {
@@ -41,28 +41,35 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="mast">
-        <div>
-          <p className="eyebrow">Household inventory</p>
-          <h1>PantryPal</h1>
+      <header className="shell-top">
+        <div className="brand-row">
+          <div className="brand-mark">
+            <div className="brand-glyph" aria-hidden="true" />
+            <div>
+              <p className="eyebrow">Household inventory</p>
+              <h1>PantryPal</h1>
+            </div>
+          </div>
           <p className="tagline">
-            Track what is on the shelf, when it expires, and what to buy before you run out.
+            See what is on the shelf, when it expires, and what to buy before you run out.
           </p>
         </div>
         <nav className="nav" aria-label="Sections">
-          {VIEWS.map(([id, label]) => (
+          {VIEWS.map(([id, label, hint]) => (
             <button
               key={id}
               type="button"
+              className="nav-btn"
               aria-current={view === id ? "page" : undefined}
               onClick={() => setView(id)}
             >
-              {label}
+              <strong>{label}</strong>
+              <span>{hint}</span>
             </button>
           ))}
         </nav>
       </header>
-      <main>
+      <main key={view} className="view-pane">
         <ErrorBanner message={locationError} />
         {view === "home" && <Home />}
         {view === "inventory" && <Inventory locations={locations} />}
