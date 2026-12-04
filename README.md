@@ -34,6 +34,16 @@ From the project root, `npm install` then `npm run dev` starts both if `python` 
 
 The first launch loads a demo household so the home screen and trends are not empty. Set `INVENTORY_SEED=0` to start blank. See `backend/.env.example`.
 
+## How to use the app
+
+1. **Home** — see counts, food expiring within 7 days, and a short buy list.
+2. **Inventory** — stock a package, then Use, Waste, or Move it. Filter by place with the chips.
+3. **Places** — add fridge, freezer, pantry, or any other storage spot.
+4. **Goods** — define products, shelf life, and the minimum amount to keep on hand.
+5. **Trends** — review 8 weeks of use, restock suggestions, and waste.
+
+An **item** is one package currently stored. A **product** is the catalog name (Milk, Rice) shared by those packages.
+
 ## Test the build
 
 Unit tests do not need the servers to be running.

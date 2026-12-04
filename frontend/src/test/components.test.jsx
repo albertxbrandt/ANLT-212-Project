@@ -58,7 +58,7 @@ test("home shows server restock and expiry rows", async () => {
       unit: "gal",
       on_hand: 0.5,
       suggested_quantity: 1,
-      reasons: ["Below par"],
+      reasons: ["Below minimum stock"],
     }],
     waste_this_month: [],
   })

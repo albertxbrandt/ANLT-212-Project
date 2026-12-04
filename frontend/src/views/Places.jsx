@@ -1,3 +1,7 @@
+/**
+ * Storage places: fridge, freezer, pantry, or any other spot food lives.
+ */
+
 import { useState } from "react"
 import { api, messageFromError } from "../api.js"
 import ErrorBanner from "../components/ErrorBanner.jsx"
@@ -9,6 +13,8 @@ const KINDS = [
   ["pantry", "Pantry"],
   ["other", "Other"],
 ]
+
+const KIND_LABEL = Object.fromEntries(KINDS)
 
 const EMPTY = { id: null, name: "", kind: "pantry" }
 
@@ -44,7 +50,9 @@ export default function Places({ locations, onChange }) {
   return (
     <section>
       <h2>Places</h2>
-      <p className="lede">Fridge, freezer, pantry, or anywhere else food sits.</p>
+      <p className="lede">
+        Add every place food is stored. A place with food or history cannot be removed until those items are gone.
+      </p>
       <ErrorBanner message={notice} />
       <form className="form-grid" onSubmit={save}>
         <Field label="Name">
@@ -62,13 +70,16 @@ export default function Places({ locations, onChange }) {
           </select>
         </Field>
         <button className="primary" type="submit">{form.id ? "Save place" : "Add place"}</button>
+        {form.id && (
+          <button type="button" onClick={() => setForm(EMPTY)}>Cancel edit</button>
+        )}
       </form>
       <ul className="records">
         {locations.map((location) => (
           <li key={location.id}>
             <div>
               <strong>{location.name}</strong>
-              <span className="muted">{location.kind}</span>
+              <span className="muted">{KIND_LABEL[location.kind] || location.kind}</span>
             </div>
             <div className="row-actions">
               <button type="button" onClick={() => setForm(location)}>Edit</button>

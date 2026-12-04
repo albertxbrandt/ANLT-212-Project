@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS events (
 
 CREATE INDEX IF NOT EXISTS idx_lots_status_location ON lots(status, location_id);
 CREATE INDEX IF NOT EXISTS idx_events_product_type ON events(product_id, event_type, occurred_on);
+CREATE INDEX IF NOT EXISTS idx_events_type_date ON events(event_type, occurred_on);
 """
 
 
@@ -66,12 +67,14 @@ def connect(path):
 
     Returns:
         An open sqlite3.Connection. The caller commits and closes it.
+        A short busy timeout avoids failing when two requests write at once.
     """
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(path)
+    conn = sqlite3.connect(path, timeout=30)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA busy_timeout = 30000")
     return conn
 
 

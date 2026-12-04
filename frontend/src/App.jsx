@@ -1,3 +1,8 @@
+/**
+ * PantryPal shell: switch between the five household screens.
+ * Places are loaded once here and passed into Inventory, Places, and Goods.
+ */
+
 import { useEffect, useState } from "react"
 import { api, messageFromError } from "./api.js"
 import ErrorBanner from "./components/ErrorBanner.jsx"
@@ -40,7 +45,9 @@ export default function App() {
         <div>
           <p className="eyebrow">Household inventory</p>
           <h1>PantryPal</h1>
-          <p className="tagline">What is in the house, how long it will keep, and what to buy before it runs out.</p>
+          <p className="tagline">
+            Track what is on the shelf, when it expires, and what to buy before you run out.
+          </p>
         </div>
         <nav className="nav" aria-label="Sections">
           {VIEWS.map(([id, label]) => (

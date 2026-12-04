@@ -1,3 +1,7 @@
+/**
+ * Product catalog: names, shelf life, and the minimum amount to keep on hand.
+ */
+
 import { useState } from "react"
 import { api, messageFromError } from "../api.js"
 import ErrorBanner from "../components/ErrorBanner.jsx"
@@ -64,11 +68,15 @@ export default function Goods({ locations }) {
   }
 
   const products = catalog.data || []
+  const placeName = Object.fromEntries(locations.map((location) => [location.id, location.name]))
 
   return (
     <section>
       <h2>Goods</h2>
-      <p className="lede">Shelf life and the par level are what restocking uses later.</p>
+      <p className="lede">
+        Products are the foods you buy repeatedly. Shelf life fills in expiry when you stock a package.
+        Minimum stock is how much you want to keep before PantryPal suggests buying more.
+      </p>
       <ErrorBanner message={notice || catalog.error} />
       <form className="form-grid" onSubmit={save}>
         <Field label="Name">
@@ -78,7 +86,12 @@ export default function Goods({ locations }) {
           <input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} />
         </Field>
         <Field label="Unit">
-          <input required value={form.unit} onChange={(event) => setForm({ ...form, unit: event.target.value })} />
+          <input
+            required
+            placeholder="lb, gal, bag…"
+            value={form.unit}
+            onChange={(event) => setForm({ ...form, unit: event.target.value })}
+          />
         </Field>
         <Field label="Shelf life (days)">
           <input
@@ -90,7 +103,7 @@ export default function Goods({ locations }) {
             onChange={(event) => setForm({ ...form, shelfLife: event.target.value })}
           />
         </Field>
-        <Field label="Par level">
+        <Field label="Minimum to keep on hand">
           <input
             required
             min="0"
@@ -109,15 +122,28 @@ export default function Goods({ locations }) {
           </select>
         </Field>
         <button className="primary" type="submit">{form.id ? "Save product" : "Add product"}</button>
+        {form.id && (
+          <button type="button" onClick={() => setForm(EMPTY)}>Cancel edit</button>
+        )}
       </form>
       {catalog.loading && <p className="muted">Loading the catalog…</p>}
+      {!catalog.loading && products.length === 0 && (
+        <p className="muted">No products yet. Add milk, rice, or anything else you track.</p>
+      )}
       <ul className="records">
         {products.map((product) => (
           <li key={product.id}>
             <div>
               <strong>{product.name}</strong>
               <span className="muted">
-                {product.category} · {product.shelf_life_days} days · par {product.par_quantity} {product.unit}
+                {product.category}
+                {" · "}
+                {product.shelf_life_days} day shelf life
+                {" · "}
+                keep at least {product.par_quantity} {product.unit}
+                {product.preferred_location_id
+                  ? ` · usually ${placeName[product.preferred_location_id] || "stored"}`
+                  : ""}
               </span>
             </div>
             <div className="row-actions">

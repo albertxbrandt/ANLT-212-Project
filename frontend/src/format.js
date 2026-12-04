@@ -28,7 +28,7 @@ export function expiryLabel(isoDate, today = todayIso()) {
   return `Expired ${Math.abs(days)} days ago`
 }
 
-/** Badge tone for a lot. Use-soon covers the same 7-day line as restock warnings. */
+/** Badge tone for a stored item. Use-soon matches the 7-day restock warning. */
 export function lotTone(isoDate, today = todayIso()) {
   const days = daysUntil(isoDate, today)
   if (days < 0) return "expired"

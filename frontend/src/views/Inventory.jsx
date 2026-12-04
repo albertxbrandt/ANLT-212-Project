@@ -1,3 +1,7 @@
+/**
+ * Current stock: filter by place, add packages, then use, waste, or move them.
+ */
+
 import { useState } from "react"
 import { api, messageFromError } from "../api.js"
 import ErrorBanner from "../components/ErrorBanner.jsx"
@@ -7,20 +11,32 @@ import StatusBadge from "../components/StatusBadge.jsx"
 import { expiryLabel, formatQty, lotTone, todayIso } from "../format.js"
 import { useAsync } from "../hooks.js"
 
-const EMPTY_STOCK = {
-  productId: "",
-  locationId: "",
-  quantity: "",
-  addedOn: todayIso(),
-  expiresOn: "",
+function emptyStock() {
+  return {
+    productId: "",
+    locationId: "",
+    quantity: "",
+    addedOn: todayIso(),
+    expiresOn: "",
+  }
 }
 
 export default function Inventory({ locations }) {
   const [placeId, setPlaceId] = useState(null)
-  const [form, setForm] = useState(EMPTY_STOCK)
+  const [form, setForm] = useState(emptyStock)
   const [notice, setNotice] = useState("")
   const products = useAsync(() => api.getProducts(), [])
   const inventory = useAsync(() => api.getInventory(placeId), [placeId])
+
+  function chooseProduct(productId) {
+    const product = (products.data || []).find((row) => String(row.id) === String(productId))
+    setForm((current) => ({
+      ...current,
+      productId,
+      // Prefer the product's usual place when the form has not chosen one yet.
+      locationId: current.locationId || (product?.preferred_location_id ? String(product.preferred_location_id) : ""),
+    }))
+  }
 
   async function addStock(event) {
     event.preventDefault()
@@ -33,7 +49,7 @@ export default function Inventory({ locations }) {
         added_on: form.addedOn,
         expires_on: form.expiresOn || null,
       })
-      setForm({ ...EMPTY_STOCK, addedOn: todayIso() })
+      setForm(emptyStock())
       inventory.reload()
     } catch (error) {
       setNotice(messageFromError(error))
@@ -46,14 +62,20 @@ export default function Inventory({ locations }) {
   return (
     <section>
       <h2>Inventory</h2>
+      <p className="lede">
+        Each row is one package on a shelf. Use reduces what is left, Waste marks spoilage, and Move changes the place.
+      </p>
       <LocationChips locations={locations} selected={placeId} onSelect={setPlaceId} />
       <ErrorBanner message={notice || inventory.error || products.error} />
+      {catalog.length === 0 && !products.loading && (
+        <p className="muted">Add a product under Goods before stocking the shelves.</p>
+      )}
       <form className="form-grid" onSubmit={addStock}>
         <Field label="Product">
           <select
             required
             value={form.productId}
-            onChange={(event) => setForm({ ...form, productId: event.target.value })}
+            onChange={(event) => chooseProduct(event.target.value)}
           >
             <option value="">Choose</option>
             {catalog.map((product) => (
@@ -80,7 +102,7 @@ export default function Inventory({ locations }) {
         <Field label="Quantity">
           <input
             required
-            min="0"
+            min="0.01"
             step="any"
             type="number"
             value={form.quantity}
@@ -104,12 +126,14 @@ export default function Inventory({ locations }) {
         </Field>
         <button className="primary" type="submit">Add stock</button>
       </form>
-      <p className="hint">Leave expiry blank to use the product's shelf life.</p>
+      <p className="hint">Leave expiry blank to use the product&apos;s shelf life from Goods.</p>
       {inventory.loading && <p className="muted">Loading the shelves…</p>}
-      {!inventory.loading && lots.length === 0 && <p className="muted">This place is empty.</p>}
+      {!inventory.loading && lots.length === 0 && (
+        <p className="muted">{placeId == null ? "Nothing is stocked yet." : "This place is empty."}</p>
+      )}
       <ul className="lots">
         {lots.map((lot) => (
-          <LotRow
+          <ItemRow
             key={lot.id}
             lot={lot}
             locations={locations}
@@ -122,7 +146,7 @@ export default function Inventory({ locations }) {
   )
 }
 
-function LotRow({ lot, locations, onDone, onError }) {
+function ItemRow({ lot, locations, onDone, onError }) {
   const [mode, setMode] = useState(null)
   const [quantity, setQuantity] = useState(String(Math.min(1, lot.quantity_remaining)))
   const [notes, setNotes] = useState("")
@@ -169,7 +193,7 @@ function LotRow({ lot, locations, onDone, onError }) {
             <Field label="Quantity">
               <input
                 required
-                min="0"
+                min="0.01"
                 step="any"
                 type="number"
                 value={quantity}
@@ -178,8 +202,12 @@ function LotRow({ lot, locations, onDone, onError }) {
             </Field>
           )}
           {mode === "waste" && (
-            <Field label="Note">
-              <input value={notes} onChange={(event) => setNotes(event.target.value)} />
+            <Field label="Why was it wasted?">
+              <input
+                placeholder="Optional note"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+              />
             </Field>
           )}
           {mode === "move" && (
@@ -192,6 +220,7 @@ function LotRow({ lot, locations, onDone, onError }) {
             </Field>
           )}
           <button className="primary" type="submit">Save</button>
+          <button type="button" onClick={() => setMode(null)}>Cancel</button>
         </form>
       )}
     </li>
