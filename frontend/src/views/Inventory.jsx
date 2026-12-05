@@ -1,5 +1,6 @@
 /**
  * Current stock: filter by place, add packages, then use, waste, or move them.
+ * The product dropdown uses the shared catalog from App; only the shelf list is fetched here.
  */
 
 import { useState } from "react"
@@ -21,15 +22,14 @@ function emptyStock() {
   }
 }
 
-export default function Inventory({ locations }) {
+export default function Inventory({ locations, products, catalogReady }) {
   const [placeId, setPlaceId] = useState(null)
   const [form, setForm] = useState(emptyStock)
   const [notice, setNotice] = useState("")
-  const products = useAsync(() => api.getProducts(), [])
   const inventory = useAsync(() => api.getInventory(placeId), [placeId])
 
   function chooseProduct(productId) {
-    const product = (products.data || []).find((row) => String(row.id) === String(productId))
+    const product = products.find((row) => String(row.id) === String(productId))
     setForm((current) => ({
       ...current,
       productId,
@@ -57,7 +57,6 @@ export default function Inventory({ locations }) {
   }
 
   const lots = inventory.data || []
-  const catalog = products.data || []
 
   return (
     <section>
@@ -66,8 +65,8 @@ export default function Inventory({ locations }) {
         Each row is one package on a shelf. Use reduces what is left, Waste marks spoilage, and Move changes the place.
       </p>
       <LocationChips locations={locations} selected={placeId} onSelect={setPlaceId} />
-      <ErrorBanner message={notice || inventory.error || products.error} />
-      {catalog.length === 0 && !products.loading && (
+      <ErrorBanner message={notice || inventory.error} />
+      {catalogReady && products.length === 0 && (
         <p className="muted">Add a product under Goods before stocking the shelves.</p>
       )}
       <form className="form-grid" onSubmit={addStock}>
@@ -78,7 +77,7 @@ export default function Inventory({ locations }) {
             onChange={(event) => chooseProduct(event.target.value)}
           >
             <option value="">Choose</option>
-            {catalog.map((product) => (
+            {products.map((product) => (
               <option key={product.id} value={product.id}>
                 {product.name}
               </option>
@@ -127,7 +126,8 @@ export default function Inventory({ locations }) {
         <button className="primary" type="submit">Add stock</button>
       </form>
       <p className="hint">Leave expiry blank to use the product&apos;s shelf life from Goods.</p>
-      {inventory.loading && <p className="muted">Loading the shelves…</p>}
+      {inventory.loading && !inventory.data && <p className="muted">Loading the shelves…</p>}
+      {inventory.refreshing && <p className="muted">Updating…</p>}
       {!inventory.loading && lots.length === 0 && (
         <p className="muted">{placeId == null ? "Nothing is stocked yet." : "This place is empty."}</p>
       )}

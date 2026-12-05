@@ -1,12 +1,12 @@
 /**
  * Product catalog: names, shelf life, and the minimum amount to keep on hand.
+ * The catalog list comes from App so this screen does not wait on its own fetch.
  */
 
 import { useState } from "react"
 import { api, messageFromError } from "../api.js"
 import ErrorBanner from "../components/ErrorBanner.jsx"
 import Field from "../components/Field.jsx"
-import { useAsync } from "../hooks.js"
 
 const EMPTY = {
   id: null,
@@ -18,10 +18,10 @@ const EMPTY = {
   placeId: "",
 }
 
-export default function Goods({ locations }) {
+export default function Goods({ locations, products, catalogReady, onChange }) {
   const [form, setForm] = useState(EMPTY)
   const [notice, setNotice] = useState("")
-  const catalog = useAsync(() => api.getProducts(), [])
+  const [busy, setBusy] = useState(false)
 
   function edit(product) {
     setForm({
@@ -38,6 +38,7 @@ export default function Goods({ locations }) {
   async function save(event) {
     event.preventDefault()
     setNotice("")
+    setBusy(true)
     const body = {
       name: form.name,
       category: form.category,
@@ -50,24 +51,28 @@ export default function Goods({ locations }) {
       if (form.id) await api.updateProduct(form.id, body)
       else await api.createProduct(body)
       setForm(EMPTY)
-      catalog.reload()
+      await onChange()
     } catch (error) {
       setNotice(messageFromError(error))
+    } finally {
+      setBusy(false)
     }
   }
 
   async function remove(product) {
     setNotice("")
+    setBusy(true)
     try {
       await api.deleteProduct(product.id)
       if (form.id === product.id) setForm(EMPTY)
-      catalog.reload()
+      await onChange()
     } catch (error) {
       setNotice(messageFromError(error))
+    } finally {
+      setBusy(false)
     }
   }
 
-  const products = catalog.data || []
   const placeName = Object.fromEntries(locations.map((location) => [location.id, location.name]))
 
   return (
@@ -77,7 +82,7 @@ export default function Goods({ locations }) {
         Products are the foods you buy repeatedly. Shelf life fills in expiry when you stock a package.
         Minimum stock is how much you want to keep before PantryPal suggests buying more.
       </p>
-      <ErrorBanner message={notice || catalog.error} />
+      <ErrorBanner message={notice} />
       <form className="form-grid" onSubmit={save}>
         <Field label="Name">
           <input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
@@ -121,13 +126,15 @@ export default function Goods({ locations }) {
             ))}
           </select>
         </Field>
-        <button className="primary" type="submit">{form.id ? "Save product" : "Add product"}</button>
+        <button className="primary" type="submit" disabled={busy}>
+          {form.id ? "Save product" : "Add product"}
+        </button>
         {form.id && (
           <button type="button" onClick={() => setForm(EMPTY)}>Cancel edit</button>
         )}
       </form>
-      {catalog.loading && <p className="muted">Loading the catalog…</p>}
-      {!catalog.loading && products.length === 0 && (
+      {!catalogReady && <p className="muted">Loading the catalog…</p>}
+      {catalogReady && products.length === 0 && (
         <p className="muted">No products yet. Add milk, rice, or anything else you track.</p>
       )}
       <ul className="records">
@@ -148,7 +155,7 @@ export default function Goods({ locations }) {
             </div>
             <div className="row-actions">
               <button type="button" onClick={() => edit(product)}>Edit</button>
-              <button type="button" onClick={() => remove(product)}>Remove</button>
+              <button type="button" onClick={() => remove(product)} disabled={busy}>Remove</button>
             </div>
           </li>
         ))}

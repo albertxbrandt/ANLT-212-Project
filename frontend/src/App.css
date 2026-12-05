@@ -134,7 +134,7 @@ h3 {
 }
 
 .view-pane {
-  animation: rise-in 280ms ease both;
+  animation: rise-in 160ms ease both;
 }
 
 .stats {

@@ -1,6 +1,9 @@
 /**
  * PantryPal shell: sticky brand bar and labeled navigation for the five screens.
- * Places are loaded once here and passed into Inventory, Places, and Goods.
+ *
+ * Locations and products are loaded once at startup and shared with Inventory,
+ * Places, and Goods so those screens do not wait on a fresh catalog fetch.
+ * Visited views stay mounted (hidden when inactive) so returning is instant.
  */
 
 import { useEffect, useState } from "react"
@@ -23,21 +26,53 @@ const VIEWS = [
 
 export default function App() {
   const [view, setView] = useState("home")
+  const [visited, setVisited] = useState({ home: true })
   const [locations, setLocations] = useState([])
-  const [locationError, setLocationError] = useState("")
+  const [products, setProducts] = useState([])
+  const [catalogReady, setCatalogReady] = useState(false)
+  const [shellError, setShellError] = useState("")
 
   function refreshLocations() {
-    api.getLocations()
+    return api.getLocations()
       .then((rows) => {
         setLocations(rows)
-        setLocationError("")
+        return rows
       })
-      .catch((error) => setLocationError(messageFromError(error)))
+  }
+
+  function refreshProducts() {
+    return api.getProducts()
+      .then((rows) => {
+        setProducts(rows)
+        return rows
+      })
   }
 
   useEffect(() => {
-    refreshLocations()
+    let active = true
+    // One round of shared data for every screen that needs places or the catalog.
+    Promise.all([refreshLocations(), refreshProducts()])
+      .then(() => {
+        if (active) {
+          setShellError("")
+          setCatalogReady(true)
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setShellError(messageFromError(error))
+          setCatalogReady(true)
+        }
+      })
+    return () => {
+      active = false
+    }
   }, [])
+
+  function openView(id) {
+    setView(id)
+    setVisited((current) => (current[id] ? current : { ...current, [id]: true }))
+  }
 
   return (
     <div className="app">
@@ -61,7 +96,7 @@ export default function App() {
               type="button"
               className="nav-btn"
               aria-current={view === id ? "page" : undefined}
-              onClick={() => setView(id)}
+              onClick={() => openView(id)}
             >
               <strong>{label}</strong>
               <span>{hint}</span>
@@ -69,13 +104,42 @@ export default function App() {
           ))}
         </nav>
       </header>
-      <main key={view} className="view-pane">
-        <ErrorBanner message={locationError} />
-        {view === "home" && <Home />}
-        {view === "inventory" && <Inventory locations={locations} />}
-        {view === "places" && <Places locations={locations} onChange={refreshLocations} />}
-        {view === "goods" && <Goods locations={locations} />}
-        {view === "trends" && <Trends />}
+      <main>
+        <ErrorBanner message={shellError} />
+        {visited.home && (
+          <div hidden={view !== "home"} className={view === "home" ? "view-pane" : undefined}>
+            <Home />
+          </div>
+        )}
+        {visited.inventory && (
+          <div hidden={view !== "inventory"} className={view === "inventory" ? "view-pane" : undefined}>
+            <Inventory
+              locations={locations}
+              products={products}
+              catalogReady={catalogReady}
+            />
+          </div>
+        )}
+        {visited.places && (
+          <div hidden={view !== "places"} className={view === "places" ? "view-pane" : undefined}>
+            <Places locations={locations} onChange={refreshLocations} />
+          </div>
+        )}
+        {visited.goods && (
+          <div hidden={view !== "goods"} className={view === "goods" ? "view-pane" : undefined}>
+            <Goods
+              locations={locations}
+              products={products}
+              catalogReady={catalogReady}
+              onChange={refreshProducts}
+            />
+          </div>
+        )}
+        {visited.trends && (
+          <div hidden={view !== "trends"} className={view === "trends" ? "view-pane" : undefined}>
+            <Trends />
+          </div>
+        )}
       </main>
     </div>
   )

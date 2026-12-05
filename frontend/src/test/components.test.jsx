@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen } from "@testing-library/react"
 import { expect, test, vi } from "vitest"
 import { api } from "../api.js"
 import StatusBadge from "../components/StatusBadge.jsx"
@@ -33,6 +33,37 @@ test("useAsync renders loaded data", async () => {
 test("useAsync renders a failure", async () => {
   render(<Probe loader={() => Promise.reject(new Error("nope"))} />)
   expect(await screen.findByText("nope")).toBeInTheDocument()
+})
+
+test("useAsync keeps prior data while refreshing", async () => {
+  let resolveSecond
+  let calls = 0
+
+  function ProbeReload() {
+    const state = useAsync(() => {
+      calls += 1
+      if (calls === 1) return Promise.resolve("Eggs")
+      return new Promise((resolve) => {
+        resolveSecond = resolve
+      })
+    }, [])
+    return (
+      <div>
+        <p>{state.data || (state.loading ? "Loading" : "")}</p>
+        <p>{state.refreshing ? "Refreshing" : "Idle"}</p>
+        <button type="button" onClick={state.reload}>reload</button>
+      </div>
+    )
+  }
+
+  render(<ProbeReload />)
+  expect(await screen.findByText("Eggs")).toBeInTheDocument()
+  fireEvent.click(screen.getByRole("button", { name: "reload" }))
+  expect(await screen.findByText("Refreshing")).toBeInTheDocument()
+  expect(screen.getByText("Eggs")).toBeInTheDocument()
+  resolveSecond("Bacon")
+  expect(await screen.findByText("Bacon")).toBeInTheDocument()
+  expect(screen.getByText("Idle")).toBeInTheDocument()
 })
 
 test("home shows server restock and expiry rows", async () => {
