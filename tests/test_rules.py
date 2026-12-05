@@ -50,9 +50,9 @@ def test_suggested_purchase_takes_the_larger_gap():
 
 
 def test_restock_reasons_cover_par_and_a_short_horizon():
-    assert restock_reasons(1, 2, None) == ["Below par"]
-    assert restock_reasons(5, 2, 6) == ["Less than 7 days of cover"]
-    assert restock_reasons(1, 2, 6) == ["Below par", "Less than 7 days of cover"]
+    assert restock_reasons(1, 2, None) == ["Below minimum stock"]
+    assert restock_reasons(5, 2, 6) == ["Running out within a week"]
+    assert restock_reasons(1, 2, 6) == ["Below minimum stock", "Running out within a week"]
     assert restock_reasons(5, 2, 7) == []
 
 

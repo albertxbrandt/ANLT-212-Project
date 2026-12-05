@@ -57,9 +57,12 @@ def create_app(config=None):
 
 
 def _register(application):
+    def db_path():
+        return application.config["DATABASE_PATH"]
+
     @application.before_request
     def prepare_database():
-        path = application.config["DATABASE_PATH"]
+        path = db_path()
         if path in application.config["READY"]:
             return
         with session(path) as conn:
@@ -80,65 +83,65 @@ def _register(application):
 
     @application.get("/api/locations")
     def get_locations():
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             return jsonify(list_locations(conn))
 
     @application.post("/api/locations")
     def post_location():
         data = _json_object()
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             created = create_location(conn, data.get("name"), data.get("kind"))
         return jsonify(created), 201
 
     @application.put("/api/locations/<int:location_id>")
     def put_location(location_id):
         data = _json_object()
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             updated = update_location(conn, location_id, data.get("name"), data.get("kind"))
         return jsonify(updated)
 
     @application.delete("/api/locations/<int:location_id>")
     def remove_location(location_id):
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             delete_location(conn, location_id)
         return "", 204
 
     @application.get("/api/products")
     def get_products():
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             return jsonify(list_products(conn))
 
     @application.post("/api/products")
     def post_product():
         data = _json_object()
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             created = create_product(conn, **_product_kwargs(data))
         return jsonify(created), 201
 
     @application.put("/api/products/<int:product_id>")
     def put_product(product_id):
         data = _json_object()
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             updated = update_product(conn, product_id, **_product_kwargs(data))
         return jsonify(updated)
 
     @application.delete("/api/products/<int:product_id>")
     def remove_product(product_id):
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             delete_product(conn, product_id)
         return "", 204
 
     @application.get("/api/inventory")
     def get_inventory():
         location_id = request.args.get("location_id")
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             lots = list_lots(conn, location_id if location_id else None)
         return jsonify(lots)
 
     @application.post("/api/inventory/stock")
     def post_stock():
         data = _json_object()
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             lot = stock(
                 conn,
                 data.get("product_id"),
@@ -152,14 +155,14 @@ def _register(application):
     @application.post("/api/inventory/consume")
     def post_consume():
         data = _json_object()
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             lot = consume(conn, data.get("lot_id"), data.get("quantity"), data.get("occurred_on"))
         return jsonify(lot)
 
     @application.post("/api/inventory/waste")
     def post_waste():
         data = _json_object()
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             lot = waste(
                 conn,
                 data.get("lot_id"),
@@ -172,17 +175,18 @@ def _register(application):
     @application.post("/api/inventory/move")
     def post_move():
         data = _json_object()
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             lot = move(conn, data.get("lot_id"), data.get("location_id"))
         return jsonify(lot)
 
     @application.get("/api/insights")
     def get_insights():
-        with session(application.config["DATABASE_PATH"]) as conn:
+        with session(db_path()) as conn:
             return jsonify(insights(conn))
 
 
 def _json_object():
+    """Require a JSON object body for write routes."""
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         raise InventoryError("Expected a JSON object")

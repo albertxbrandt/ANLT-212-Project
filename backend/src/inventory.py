@@ -95,14 +95,15 @@ def suggested_purchase(on_hand, par, rate):
 def restock_reasons(on_hand, par, cover):
     """Short labels explaining why a product should be bought again.
 
-    A product is short when quantity on hand is below par, or when the days
-    of cover are under 7. An unknown cover never triggers the second reason.
+    A product is short when quantity on hand is below the minimum to keep,
+    or when fewer than 7 days of stock remain at the recent use rate.
+    An unknown cover never triggers the second reason.
     """
     reasons = []
     if on_hand < par:
-        reasons.append("Below par")
+        reasons.append("Below minimum stock")
     if cover is not None and cover < RESTOCK_DAYS:
-        reasons.append("Less than 7 days of cover")
+        reasons.append("Running out within a week")
     return reasons
 
 
@@ -332,19 +333,27 @@ def insights(conn, today=None):
     Returns:
         A dict with summary counts, expiring lots, restock rows, an 8-week
         usage series, per-product usage, and waste totals.
+
+    Insight queries only load the event rows they need: recent consumed
+    events for rates and charts, SQL totals for waste, and this month's
+    waste rows for the home note. Stocked and moved events are skipped.
     """
     today = today or current_day()
     products = list_products(conn)
     lots = list_lots(conn)
-    events = _all_events(conn)
+    weeks = week_starts(today)
+    # The 8-week chart window is wider than the 28-day rate window, so one
+    # filtered read covers both without pulling the full kitchen history.
+    recent_consumed = _consumed_since(conn, weeks[0])
     on_hand = {}
     for lot in lots:
-        on_hand[lot["product_id"]] = round(on_hand.get(lot["product_id"], 0) + lot["quantity_remaining"], 4)
+        on_hand[lot["product_id"]] = round(
+            on_hand.get(lot["product_id"], 0) + lot["quantity_remaining"],
+            4,
+        )
 
     consumed_by_product = {}
-    for event in events:
-        if event["event_type"] != "consumed":
-            continue
+    for event in recent_consumed:
         day = date.fromisoformat(event["occurred_on"])
         bucket = consumed_by_product.setdefault(event["product_id"], {})
         bucket[day] = bucket.get(day, 0) + event["quantity"]
@@ -368,13 +377,13 @@ def insights(conn, today=None):
             "reasons": reasons,
         })
 
+    cutoff = today + timedelta(days=RESTOCK_DAYS)
     expiring = [
         lot for lot in lots
-        if date.fromisoformat(lot["expires_on"]) <= today + timedelta(days=RESTOCK_DAYS)
+        if date.fromisoformat(lot["expires_on"]) <= cutoff
     ]
-    weeks = week_starts(today)
-    usage_by_week, usage_by_product = _usage(products, events, weeks)
-    waste_rows, waste_month = _waste(events, products, today)
+    usage_by_week, usage_by_product = _usage(products, recent_consumed, weeks)
+    waste_rows, waste_month = _waste(conn, products, today)
     return {
         "summary": {
             "active_lots": len(lots),
@@ -448,18 +457,20 @@ def _draw(conn, lot_id, quantity, event_type, empty_status, occurred_on, notes):
     return _get_lot(conn, lot["id"])
 
 
-def _usage(products, events, weeks):
+def _usage(products, consumed_events, weeks):
+    """Bucket recent consumed events into the fixed week series."""
     week_totals = [0.0] * len(weeks)
     product_totals = {product["id"]: [0.0] * len(weeks) for product in products}
-    for event in events:
-        if event["event_type"] != "consumed":
-            continue
-        index = _week_index(date.fromisoformat(event["occurred_on"]), weeks)
+    first_monday = weeks[0]
+    last_day = weeks[-1] + timedelta(days=6)
+    for event in consumed_events:
+        day = date.fromisoformat(event["occurred_on"])
+        index = _week_index(day, first_monday, last_day, len(weeks))
         if index is None:
             continue
         week_totals[index] = round(week_totals[index] + event["quantity"], 4)
-        if event["product_id"] in product_totals:
-            series = product_totals[event["product_id"]]
+        series = product_totals.get(event["product_id"])
+        if series is not None:
             series[index] = round(series[index] + event["quantity"], 4)
     usage_by_week = [
         {"week_start": start.isoformat(), "consumed": week_totals[index]}
@@ -478,27 +489,44 @@ def _usage(products, events, weeks):
     return usage_by_week, usage_by_product
 
 
-def _waste(events, products, today):
+def _waste(conn, products, today):
+    """Build waste totals with SQL aggregates instead of scanning every event."""
     names = {product["id"]: product for product in products}
     consumed = {}
     wasted = {}
+    for row in conn.execute(
+        """
+        SELECT product_id, event_type, SUM(quantity) AS total
+        FROM events
+        WHERE event_type IN ('consumed', 'wasted')
+        GROUP BY product_id, event_type
+        """
+    ):
+        if row["event_type"] == "consumed":
+            consumed[row["product_id"]] = row["total"]
+        else:
+            wasted[row["product_id"]] = row["total"]
+
+    month_start = today.replace(day=1).isoformat()
     month = []
-    for event in events:
-        product_id = event["product_id"]
-        if event["event_type"] == "consumed":
-            consumed[product_id] = consumed.get(product_id, 0) + event["quantity"]
-        elif event["event_type"] == "wasted":
-            wasted[product_id] = wasted.get(product_id, 0) + event["quantity"]
-            occurred = date.fromisoformat(event["occurred_on"])
-            if occurred.year == today.year and occurred.month == today.month:
-                product = names.get(product_id)
-                month.append({
-                    "product_name": product["name"] if product else "Unknown",
-                    "unit": product["unit"] if product else "",
-                    "quantity": event["quantity"],
-                    "occurred_on": event["occurred_on"],
-                    "notes": event["notes"],
-                })
+    for event in conn.execute(
+        """
+        SELECT product_id, quantity, occurred_on, notes
+        FROM events
+        WHERE event_type = 'wasted' AND occurred_on >= ?
+        ORDER BY occurred_on, id
+        """,
+        (month_start,),
+    ):
+        product = names.get(event["product_id"])
+        month.append({
+            "product_name": product["name"] if product else "Unknown",
+            "unit": product["unit"] if product else "",
+            "quantity": event["quantity"],
+            "occurred_on": event["occurred_on"],
+            "notes": event["notes"],
+        })
+
     rows = []
     for product in products:
         used = round(consumed.get(product["id"], 0), 4)
@@ -517,11 +545,27 @@ def _waste(events, products, today):
     return rows, month
 
 
-def _week_index(day, weeks):
-    for index, start in enumerate(weeks):
-        if start <= day < start + timedelta(days=7):
-            return index
-    return None
+def _week_index(day, first_monday, last_day, week_count):
+    """Map a date onto the week series with O(1) arithmetic."""
+    if day < first_monday or day > last_day:
+        return None
+    index = (day - first_monday).days // 7
+    if index >= week_count:
+        return None
+    return index
+
+
+def _consumed_since(conn, since):
+    """Load only consumed events on or after `since` for rate and chart math."""
+    return conn.execute(
+        """
+        SELECT product_id, quantity, occurred_on
+        FROM events
+        WHERE event_type = 'consumed' AND occurred_on >= ?
+        ORDER BY occurred_on, id
+        """,
+        (since.isoformat(),),
+    ).fetchall()
 
 
 def _record_event(conn, product_id, lot_id, location_id, event_type, quantity, occurred_on, notes):
@@ -534,10 +578,6 @@ def _record_event(conn, product_id, lot_id, location_id, event_type, quantity, o
         """,
         (product_id, lot_id, location_id, event_type, quantity, occurred_on.isoformat(), notes or ""),
     )
-
-
-def _all_events(conn):
-    return [dict(row) for row in conn.execute("SELECT * FROM events ORDER BY occurred_on, id").fetchall()]
 
 
 def _product_fields(conn, name, category, unit, shelf_life_days, par_quantity, preferred_location_id):

@@ -157,15 +157,15 @@ def test_replenishment_matches_the_rate_rules(kitchen):
     assert milk["days_of_cover"] == pytest.approx(1.1, abs=0.1)
     assert milk["suggested_quantity"] == 11.25
     assert milk["restock"] is True
-    assert "Below par" in milk["reasons"]
-    assert "Less than 7 days of cover" in milk["reasons"]
+    assert "Below minimum stock" in milk["reasons"]
+    assert "Running out within a week" in milk["reasons"]
 
 
 def test_unknown_rate_still_flags_par(kitchen):
     stock(kitchen.conn, kitchen.milk["id"], kitchen.fridge["id"], 1, TODAY)
     milk = next(row for row in insights(kitchen.conn, TODAY)["replenishment"] if row["name"] == "Milk")
     assert milk["daily_rate"] is None
-    assert milk["reasons"] == ["Below par"]
+    assert milk["reasons"] == ["Below minimum stock"]
     assert milk["suggested_quantity"] == 1
 
 

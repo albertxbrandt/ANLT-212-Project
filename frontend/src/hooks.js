@@ -4,23 +4,35 @@ import { messageFromError } from "./api.js"
 /**
  * Load data for a screen.
  *
- * loader is called again when deps change or when reload() is used.
- * The loader function itself is not a dependency, so callers pass the
- * values the request actually depends on.
+ * Keeps the last successful payload while a refresh is in flight so switching
+ * back to Inventory or Goods does not flash an empty loading state.
+ * loader runs again when deps change or when reload() is used.
  */
 export function useAsync(loader, deps) {
   const [tick, setTick] = useState(0)
-  const [state, setState] = useState({ loading: true, error: "", data: null })
+  const [state, setState] = useState({ loading: true, refreshing: false, error: "", data: null })
 
   useEffect(() => {
     let active = true
-    setState((current) => ({ ...current, loading: true, error: "" }))
+    setState((current) => ({
+      ...current,
+      loading: current.data == null,
+      refreshing: current.data != null,
+      error: "",
+    }))
     loader()
       .then((data) => {
-        if (active) setState({ loading: false, error: "", data })
+        if (active) setState({ loading: false, refreshing: false, error: "", data })
       })
       .catch((error) => {
-        if (active) setState({ loading: false, error: messageFromError(error), data: null })
+        if (active) {
+          setState((current) => ({
+            loading: false,
+            refreshing: false,
+            error: messageFromError(error),
+            data: current.data,
+          }))
+        }
       })
     return () => {
       active = false

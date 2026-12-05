@@ -1,25 +1,32 @@
-import { api } from "../api.js"
+/**
+ * Dashboard: counts, food expiring soon, and a short shopping list.
+ * Insights are preloaded by App so this screen can render as soon as you open it.
+ */
+
 import ErrorBanner from "../components/ErrorBanner.jsx"
 import StatusBadge from "../components/StatusBadge.jsx"
 import { expiryLabel, formatQty, lotTone } from "../format.js"
-import { useAsync } from "../hooks.js"
 
-export default function Home() {
-  const { data, loading, error } = useAsync(() => api.getInsights(), [])
+export default function Home({ insights }) {
+  const { data, loading, error } = insights
   const summary = data?.summary
 
   return (
     <section>
       <h2>At a glance</h2>
-      {loading && <p className="muted">Checking the shelves…</p>}
+      <p className="lede">
+        An <strong>item</strong> is one package currently stored (for example one carton of milk).
+        A <strong>product</strong> is the catalog name shared by those packages.
+      </p>
+      {loading && !data && <p className="muted">Checking the shelves…</p>}
       <ErrorBanner message={error} />
       {summary && (
         <>
           <div className="stats">
-            <Stat label="Items on hand" value={summary.active_lots} />
-            <Stat label="Products stocked" value={summary.products_on_hand} />
-            <Stat label="Use soon" value={summary.expiring_soon} />
-            <Stat label="Buy again" value={summary.restock_needed} />
+            <Stat label="Items on hand" value={summary.active_lots} hint="Packages still in storage" />
+            <Stat label="Products stocked" value={summary.products_on_hand} hint="Different foods you currently have" />
+            <Stat label="Use soon" value={summary.expiring_soon} hint="Expire within 7 days" />
+            <Stat label="Buy again" value={summary.restock_needed} hint="Below minimum or running low" />
           </div>
           <div className="split">
             <article className="panel">
@@ -69,11 +76,12 @@ export default function Home() {
   )
 }
 
-function Stat({ label, value }) {
+function Stat({ label, value, hint }) {
   return (
     <article className="stat">
       <span>{label}</span>
       <strong>{value}</strong>
+      {hint && <span className="stat-hint">{hint}</span>}
     </article>
   )
 }
