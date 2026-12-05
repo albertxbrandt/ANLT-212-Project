@@ -22,10 +22,11 @@ function emptyStock() {
   }
 }
 
-export default function Inventory({ locations, products, catalogReady }) {
+export default function Inventory({ locations, products, catalogReady, onStockChange }) {
   const [placeId, setPlaceId] = useState(null)
   const [form, setForm] = useState(emptyStock)
   const [notice, setNotice] = useState("")
+  // Starts fetching as soon as App mounts this tab in the background on Home.
   const inventory = useAsync(() => api.getInventory(placeId), [placeId])
 
   function chooseProduct(productId) {
@@ -36,6 +37,11 @@ export default function Inventory({ locations, products, catalogReady }) {
       // Prefer the product's usual place when the form has not chosen one yet.
       locationId: current.locationId || (product?.preferred_location_id ? String(product.preferred_location_id) : ""),
     }))
+  }
+
+  async function refreshShelf() {
+    inventory.reload()
+    if (onStockChange) await onStockChange()
   }
 
   async function addStock(event) {
@@ -50,7 +56,7 @@ export default function Inventory({ locations, products, catalogReady }) {
         expires_on: form.expiresOn || null,
       })
       setForm(emptyStock())
-      inventory.reload()
+      await refreshShelf()
     } catch (error) {
       setNotice(messageFromError(error))
     }
@@ -137,7 +143,7 @@ export default function Inventory({ locations, products, catalogReady }) {
             key={lot.id}
             lot={lot}
             locations={locations}
-            onDone={inventory.reload}
+            onDone={refreshShelf}
             onError={setNotice}
           />
         ))}

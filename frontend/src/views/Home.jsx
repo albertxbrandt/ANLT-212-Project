@@ -1,16 +1,14 @@
 /**
  * Dashboard: counts, food expiring soon, and a short shopping list.
- * All prediction numbers come from /api/insights.
+ * Insights are preloaded by App so this screen can render as soon as you open it.
  */
 
-import { api } from "../api.js"
 import ErrorBanner from "../components/ErrorBanner.jsx"
 import StatusBadge from "../components/StatusBadge.jsx"
 import { expiryLabel, formatQty, lotTone } from "../format.js"
-import { useAsync } from "../hooks.js"
 
-export default function Home() {
-  const { data, loading, error } = useAsync(() => api.getInsights(), [])
+export default function Home({ insights }) {
+  const { data, loading, error } = insights
   const summary = data?.summary
 
   return (
@@ -20,7 +18,7 @@ export default function Home() {
         An <strong>item</strong> is one package currently stored (for example one carton of milk).
         A <strong>product</strong> is the catalog name shared by those packages.
       </p>
-      {loading && <p className="muted">Checking the shelves…</p>}
+      {loading && !data && <p className="muted">Checking the shelves…</p>}
       <ErrorBanner message={error} />
       {summary && (
         <>

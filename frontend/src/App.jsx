@@ -1,9 +1,9 @@
 /**
  * PantryPal shell: sticky brand bar and labeled navigation for the five screens.
  *
- * Locations and products are loaded once at startup and shared with Inventory,
- * Places, and Goods so those screens do not wait on a fresh catalog fetch.
- * Visited views stay mounted (hidden when inactive) so returning is instant.
+ * While Home is showing, every other tab is already mounted in the background
+ * (hidden) so Inventory, Places, Goods, and Trends finish loading before you
+ * click them. Locations, products, and insights are fetched once and shared.
  */
 
 import { useEffect, useState } from "react"
@@ -14,6 +14,7 @@ import Home from "./views/Home.jsx"
 import Inventory from "./views/Inventory.jsx"
 import Places from "./views/Places.jsx"
 import Trends from "./views/Trends.jsx"
+import { useAsync } from "./hooks.js"
 import "./App.css"
 
 const VIEWS = [
@@ -26,11 +27,12 @@ const VIEWS = [
 
 export default function App() {
   const [view, setView] = useState("home")
-  const [visited, setVisited] = useState({ home: true })
   const [locations, setLocations] = useState([])
   const [products, setProducts] = useState([])
   const [catalogReady, setCatalogReady] = useState(false)
   const [shellError, setShellError] = useState("")
+  // One insights payload for both Home and Trends — avoids a double fetch.
+  const insights = useAsync(() => api.getInsights(), [])
 
   function refreshLocations() {
     return api.getLocations()
@@ -48,9 +50,14 @@ export default function App() {
       })
   }
 
+  function refreshAfterStockChange() {
+    // Shelf changes affect the dashboard and trends numbers too.
+    insights.reload()
+    return refreshProducts()
+  }
+
   useEffect(() => {
     let active = true
-    // One round of shared data for every screen that needs places or the catalog.
     Promise.all([refreshLocations(), refreshProducts()])
       .then(() => {
         if (active) {
@@ -68,11 +75,6 @@ export default function App() {
       active = false
     }
   }, [])
-
-  function openView(id) {
-    setView(id)
-    setVisited((current) => (current[id] ? current : { ...current, [id]: true }))
-  }
 
   return (
     <div className="app">
@@ -96,7 +98,7 @@ export default function App() {
               type="button"
               className="nav-btn"
               aria-current={view === id ? "page" : undefined}
-              onClick={() => openView(id)}
+              onClick={() => setView(id)}
             >
               <strong>{label}</strong>
               <span>{hint}</span>
@@ -106,40 +108,32 @@ export default function App() {
       </header>
       <main>
         <ErrorBanner message={shellError} />
-        {visited.home && (
-          <div hidden={view !== "home"} className={view === "home" ? "view-pane" : undefined}>
-            <Home />
-          </div>
-        )}
-        {visited.inventory && (
-          <div hidden={view !== "inventory"} className={view === "inventory" ? "view-pane" : undefined}>
-            <Inventory
-              locations={locations}
-              products={products}
-              catalogReady={catalogReady}
-            />
-          </div>
-        )}
-        {visited.places && (
-          <div hidden={view !== "places"} className={view === "places" ? "view-pane" : undefined}>
-            <Places locations={locations} onChange={refreshLocations} />
-          </div>
-        )}
-        {visited.goods && (
-          <div hidden={view !== "goods"} className={view === "goods" ? "view-pane" : undefined}>
-            <Goods
-              locations={locations}
-              products={products}
-              catalogReady={catalogReady}
-              onChange={refreshProducts}
-            />
-          </div>
-        )}
-        {visited.trends && (
-          <div hidden={view !== "trends"} className={view === "trends" ? "view-pane" : undefined}>
-            <Trends />
-          </div>
-        )}
+        {/* All tabs mount immediately so their data loads while Home is visible. */}
+        <div hidden={view !== "home"} className={view === "home" ? "view-pane" : undefined}>
+          <Home insights={insights} />
+        </div>
+        <div hidden={view !== "inventory"} className={view === "inventory" ? "view-pane" : undefined}>
+          <Inventory
+            locations={locations}
+            products={products}
+            catalogReady={catalogReady}
+            onStockChange={refreshAfterStockChange}
+          />
+        </div>
+        <div hidden={view !== "places"} className={view === "places" ? "view-pane" : undefined}>
+          <Places locations={locations} onChange={refreshLocations} />
+        </div>
+        <div hidden={view !== "goods"} className={view === "goods" ? "view-pane" : undefined}>
+          <Goods
+            locations={locations}
+            products={products}
+            catalogReady={catalogReady}
+            onChange={refreshProducts}
+          />
+        </div>
+        <div hidden={view !== "trends"} className={view === "trends" ? "view-pane" : undefined}>
+          <Trends insights={insights} />
+        </div>
       </main>
     </div>
   )

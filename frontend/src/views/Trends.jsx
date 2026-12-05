@@ -1,14 +1,13 @@
 /**
- * Usage, restock suggestions, and waste summary from /api/insights.
+ * Usage, restock suggestions, and waste summary.
+ * Uses the shared insights payload preloaded by App with Home.
  */
 
-import { api } from "../api.js"
 import ErrorBanner from "../components/ErrorBanner.jsx"
 import { barPercent, formatPercent, formatQty, formatRate, formatWeek } from "../format.js"
-import { useAsync } from "../hooks.js"
 
-export default function Trends() {
-  const { data, loading, error } = useAsync(() => api.getInsights(), [])
+export default function Trends({ insights }) {
+  const { data, loading, error } = insights
   const weeks = data?.usage_by_week || []
   const max = Math.max(0, ...weeks.map((week) => week.consumed))
 
@@ -19,7 +18,7 @@ export default function Trends() {
         Daily use looks at the last 28 days. PantryPal suggests a purchase when you are below the
         minimum stock set in Goods, or when less than a week of food remains at that use rate.
       </p>
-      {loading && <p className="muted">Adding up the log…</p>}
+      {loading && !data && <p className="muted">Adding up the log…</p>}
       <ErrorBanner message={error} />
       {data && (
         <>
